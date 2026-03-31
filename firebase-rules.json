@@ -1,0 +1,31 @@
+{
+  "rules": {
+    "users": {
+      "$uid": {
+        // User can read/write their own data only
+        ".read": "auth != null && auth.uid == $uid",
+        ".write": "auth != null && auth.uid == $uid",
+
+        // Caretakers can READ another user's medicines and history
+        "medicines": {
+          ".read": "auth != null"
+        },
+        "todayStatus": {
+          ".read": "auth != null"
+        },
+
+        // Commands (buzzer/display) — allow ESP32 service account to write
+        "commands": {
+          ".read": "auth != null",
+          ".write": "auth != null"
+        },
+
+        // Device heartbeat — allow ESP32 service account
+        "device": {
+          ".read": "auth != null",
+          ".write": "auth != null"
+        }
+      }
+    }
+  }
+}

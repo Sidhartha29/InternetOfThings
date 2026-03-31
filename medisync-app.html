@@ -1,0 +1,2228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MediSync — Smart Medicine Reminder</title>
+<meta name="description" content="IoT-powered smart medicine reminder system with real-time ESP32 integration">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0d1b2a">
+
+<!-- Firebase SDK -->
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+  import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged, updateProfile }
+    from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+  import { getDatabase, ref, set, get, push, onValue, off, remove, update, serverTimestamp }
+    from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+
+  // ═══════════════════════════════════════════════════
+  // FIREBASE CONFIG — Replace with YOUR project config
+  // Get this from: console.firebase.google.com
+  // ═══════════════════════════════════════════════════
+  const firebaseConfig = {
+    apiKey:            "AIzaSyDwBL4cTKbFEVBqSWTNeGN47iW5sJRuTcM",
+    authDomain:        "mediapp-a9e39.firebaseapp.com",
+    databaseURL:       "https://mediapp-a9e39-default-rtdb.firebaseio.com",
+    projectId:         "mediapp-a9e39",
+    storageBucket:     "mediapp-a9e39.firebasestorage.app",
+    messagingSenderId: "669180293480",
+    appId:             "1:669180293480:web:8362e926f1695b7357a6dd"
+  };
+
+  const app  = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db   = getDatabase(app);
+
+  // Expose to global scope so non-module JS can use
+  window._firebase = { auth, db, ref, set, get, push, onValue, off, remove, update,
+    serverTimestamp, createUserWithEmailAndPassword, signInWithEmailAndPassword,
+    signOut, onAuthStateChanged, updateProfile };
+</script>
+
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700;800&family=DM+Mono:wght@300;400;500&family=Playfair+Display:wght@700;800&display=swap" rel="stylesheet">
+
+<style>
+:root {
+  --bg:       #0d1b2a;
+  --bg2:      #112236;
+  --surface:  #152a40;
+  --surface2: #1a3350;
+  --border:   #1e3d5c;
+  --border2:  #264d73;
+  --accent:   #38bdf8;
+  --accent2:  #34d399;
+  --accent3:  #f87171;
+  --accent4:  #fbbf24;
+  --accent5:  #a78bfa;
+  --text:     #e2f0ff;
+  --text2:    #7aa5c8;
+  --text3:    #3d6180;
+  --glow-b:   0 0 24px rgba(56,189,248,0.25);
+  --glow-g:   0 0 24px rgba(52,211,153,0.25);
+  --glow-r:   0 0 24px rgba(248,113,113,0.25);
+  --radius:   14px;
+}
+
+*{margin:0;padding:0;box-sizing:border-box}
+
+body {
+  font-family: 'Sora', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  font-size: 14px;
+  overflow-x: hidden;
+}
+
+/* animated particle bg */
+body::before {
+  content:'';
+  position:fixed;inset:0;
+  background:
+    radial-gradient(ellipse 80% 60% at 20% 10%, rgba(56,189,248,0.05) 0%, transparent 60%),
+    radial-gradient(ellipse 60% 80% at 80% 90%, rgba(52,211,153,0.04) 0%, transparent 60%);
+  pointer-events:none;z-index:0;
+}
+
+/* ── AUTH SCREEN ─────────────────────────────── */
+#authScreen {
+  min-height:100vh;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:20px;
+  position:relative;z-index:1;
+}
+
+.auth-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  padding: 44px 40px;
+  width: 100%;
+  max-width: 440px;
+  box-shadow: 0 40px 80px rgba(0,0,0,0.5), var(--glow-b);
+}
+
+.auth-logo {
+  text-align:center;
+  margin-bottom:32px;
+}
+
+.auth-logo-icon {
+  width:64px;height:64px;
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  border-radius:20px;
+  display:inline-flex;align-items:center;justify-content:center;
+  font-size:30px;
+  margin-bottom:14px;
+  box-shadow: var(--glow-b);
+}
+
+.auth-logo h1 {
+  font-family:'Playfair Display',serif;
+  font-size:30px;font-weight:800;
+}
+.auth-logo h1 span { color:var(--accent); }
+.auth-logo p { color:var(--text2);font-size:13px;margin-top:4px; }
+
+.auth-tabs {
+  display:flex;
+  background:var(--bg2);
+  border-radius:10px;
+  padding:4px;
+  margin-bottom:24px;
+}
+
+.auth-tab {
+  flex:1;padding:10px;text-align:center;
+  border-radius:8px;cursor:pointer;
+  font-size:13px;font-weight:600;
+  color:var(--text2);
+  transition:all 0.2s;
+}
+.auth-tab.active {
+  background:var(--surface2);
+  color:var(--accent);
+  box-shadow:0 2px 8px rgba(0,0,0,0.3);
+}
+
+.form-group { margin-bottom:16px; }
+.form-label {
+  display:block;
+  font-size:11px;font-weight:600;
+  color:var(--text2);
+  text-transform:uppercase;letter-spacing:1px;
+  margin-bottom:6px;
+}
+.form-input {
+  width:100%;
+  padding:12px 16px;
+  background:var(--bg2);
+  border:1px solid var(--border);
+  border-radius:10px;
+  color:var(--text);
+  font-family:'Sora',sans-serif;
+  font-size:14px;
+  outline:none;
+  transition:all 0.2s;
+}
+.form-input:focus {
+  border-color:var(--accent);
+  box-shadow:0 0 0 3px rgba(56,189,248,0.12);
+}
+.form-input::placeholder{color:var(--text3);}
+
+.btn-auth {
+  width:100%;
+  padding:14px;
+  background:linear-gradient(135deg, var(--accent), #0284c7);
+  border:none;
+  border-radius:12px;
+  color:#0d1b2a;
+  font-family:'Sora',sans-serif;
+  font-size:15px;
+  font-weight:700;
+  cursor:pointer;
+  margin-top:8px;
+  transition:all 0.2s;
+  box-shadow:var(--glow-b);
+}
+.btn-auth:hover{transform:translateY(-1px);box-shadow:0 0 40px rgba(56,189,248,0.4);}
+.btn-auth:disabled{opacity:0.6;cursor:not-allowed;transform:none;}
+
+.auth-error {
+  background:rgba(248,113,113,0.12);
+  border:1px solid rgba(248,113,113,0.3);
+  color:var(--accent3);
+  padding:10px 14px;
+  border-radius:8px;
+  font-size:13px;
+  margin-bottom:14px;
+  display:none;
+}
+
+.auth-divider {
+  text-align:center;
+  color:var(--text3);
+  font-size:12px;
+  margin:20px 0;
+  position:relative;
+}
+.auth-divider::before {
+  content:'';
+  position:absolute;left:0;top:50%;
+  width:42%;height:1px;background:var(--border);
+}
+.auth-divider::after {
+  content:'';
+  position:absolute;right:0;top:50%;
+  width:42%;height:1px;background:var(--border);
+}
+
+/* ── MAIN APP ────────────────────────────────── */
+#appScreen { display:none; min-height:100vh; position:relative;z-index:1; }
+
+.layout { display:flex; min-height:100vh; }
+
+/* ── SIDEBAR ─────────────────────────────────── */
+.sidebar {
+  width:260px;
+  background:var(--surface);
+  border-right:1px solid var(--border);
+  display:flex;flex-direction:column;
+  position:fixed;top:0;left:0;bottom:0;
+  z-index:200;
+  transition:transform 0.3s ease;
+}
+
+.sidebar-logo {
+  padding:24px 20px 20px;
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:center;gap:12px;
+}
+
+.logo-icon {
+  width:42px;height:42px;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  border-radius:13px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:22px;
+  box-shadow:var(--glow-b);
+  flex-shrink:0;
+}
+.logo-name {
+  font-family:'Playfair Display',serif;
+  font-size:19px;font-weight:800;
+}
+.logo-name span{color:var(--accent);}
+.logo-ver{font-size:10px;color:var(--text3);margin-top:1px;}
+
+/* User info strip */
+.user-strip {
+  padding:14px 16px;
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:center;gap:10px;
+}
+.user-avatar {
+  width:36px;height:36px;border-radius:10px;
+  background:linear-gradient(135deg,var(--accent5),var(--accent));
+  display:flex;align-items:center;justify-content:center;
+  font-size:16px;font-weight:700;color:#0d1b2a;
+  flex-shrink:0;
+}
+.user-name{font-size:13px;font-weight:600;}
+.user-email{font-size:11px;color:var(--text3);}
+
+.nav { flex:1;padding:16px 10px;display:flex;flex-direction:column;gap:2px; }
+
+.nav-item {
+  display:flex;align-items:center;gap:11px;
+  padding:11px 14px;
+  border-radius:10px;
+  cursor:pointer;
+  font-size:13px;font-weight:500;
+  color:var(--text2);
+  transition:all 0.2s;
+  position:relative;
+  border:1px solid transparent;
+}
+.nav-item:hover{background:var(--surface2);color:var(--text);}
+.nav-item.active {
+  background:rgba(56,189,248,0.1);
+  color:var(--accent);
+  border-color:rgba(56,189,248,0.2);
+}
+.nav-item.active::before {
+  content:'';position:absolute;
+  left:-1px;top:20%;bottom:20%;
+  width:3px;background:var(--accent);
+  border-radius:0 3px 3px 0;
+  box-shadow:0 0 8px var(--accent);
+}
+.nav-icon{font-size:17px;width:20px;text-align:center;flex-shrink:0;}
+.nav-badge {
+  margin-left:auto;
+  background:var(--accent3);color:white;
+  font-size:10px;font-weight:700;
+  padding:2px 6px;border-radius:20px;
+}
+
+.nav-section-label {
+  font-size:10px;color:var(--text3);
+  text-transform:uppercase;letter-spacing:1.5px;
+  padding:14px 14px 6px;font-weight:600;
+}
+
+/* Device status panel in sidebar */
+.device-panel {
+  margin:10px;
+  padding:14px;
+  background:var(--bg2);
+  border-radius:12px;
+  border:1px solid var(--border);
+}
+.device-panel-title {
+  font-size:10px;color:var(--text3);
+  text-transform:uppercase;letter-spacing:1.5px;
+  margin-bottom:10px;font-weight:600;
+}
+.device-row {
+  display:flex;align-items:center;
+  justify-content:space-between;
+  padding:4px 0;font-size:12px;color:var(--text2);
+}
+.device-row-left{display:flex;align-items:center;gap:7px;}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--text3);}
+.dot.on{background:var(--accent2);box-shadow:0 0 6px var(--accent2);animation:blink 2s infinite;}
+.dot.warn{background:var(--accent4);box-shadow:0 0 6px var(--accent4);}
+.dot.off{background:var(--accent3);}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0.4}}
+
+.sidebar-footer {
+  padding:14px;
+  border-top:1px solid var(--border);
+  display:flex;gap:8px;
+}
+.btn-sm-icon {
+  flex:1;padding:9px;
+  background:var(--surface2);border:1px solid var(--border);
+  border-radius:9px;color:var(--text2);
+  font-size:12px;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;gap:6px;
+  font-family:'Sora',sans-serif;font-weight:500;
+  transition:all 0.2s;
+}
+.btn-sm-icon:hover{border-color:var(--accent);color:var(--accent);}
+
+/* ── MAIN AREA ───────────────────────────────── */
+.main{margin-left:260px;flex:1;display:flex;flex-direction:column;}
+
+.topbar {
+  background:var(--surface);
+  border-bottom:1px solid var(--border);
+  padding:14px 28px;
+  display:flex;align-items:center;justify-content:space-between;
+  position:sticky;top:0;z-index:100;
+}
+.topbar-left h2{font-size:20px;font-weight:700;}
+.topbar-left p{font-size:12px;color:var(--text2);margin-top:2px;}
+.topbar-right{display:flex;align-items:center;gap:10px;}
+
+.clock-display {
+  font-family:'DM Mono',monospace;
+  font-size:15px;color:var(--accent);
+  background:rgba(56,189,248,0.08);
+  border:1px solid rgba(56,189,248,0.2);
+  padding:8px 14px;border-radius:9px;
+}
+
+/* Buttons */
+.btn{
+  display:inline-flex;align-items:center;gap:7px;
+  padding:9px 16px;border-radius:10px;
+  font-size:13px;font-weight:600;
+  cursor:pointer;border:none;
+  font-family:'Sora',sans-serif;
+  transition:all 0.2s;
+}
+.btn-primary{
+  background:linear-gradient(135deg,var(--accent),#0284c7);
+  color:#0d1b2a;box-shadow:var(--glow-b);
+}
+.btn-primary:hover{transform:translateY(-1px);box-shadow:0 0 30px rgba(56,189,248,0.4);}
+.btn-ghost{
+  background:var(--surface2);color:var(--text);
+  border:1px solid var(--border);
+}
+.btn-ghost:hover{border-color:var(--accent);color:var(--accent);}
+.btn-danger{
+  background:rgba(248,113,113,0.12);color:var(--accent3);
+  border:1px solid rgba(248,113,113,0.3);
+}
+.btn-success{
+  background:rgba(52,211,153,0.1);color:var(--accent2);
+  border:1px solid rgba(52,211,153,0.3);
+}
+.btn-warn{
+  background:rgba(251,191,36,0.1);color:var(--accent4);
+  border:1px solid rgba(251,191,36,0.3);
+}
+
+/* ── CONTENT ─────────────────────────────────── */
+.content{padding:26px;flex:1;}
+.page{display:none;}
+.page.active{display:block;animation:fadeup 0.3s ease;}
+@keyframes fadeup{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+
+/* ── STAT CARDS ──────────────────────────────── */
+.stats-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:22px;}
+.stat-card{
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+  padding:18px;position:relative;
+  overflow:hidden;transition:border-color 0.3s;
+}
+.stat-card::after{
+  content:'';position:absolute;
+  top:0;left:0;right:0;height:3px;
+  background:var(--c,var(--accent));
+  box-shadow:0 0 12px var(--c,var(--accent));
+}
+.stat-card:hover{border-color:var(--c,var(--accent));}
+.stat-label{font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:1px;margin-bottom:10px;}
+.stat-val{font-family:'DM Mono',monospace;font-size:30px;font-weight:500;}
+.stat-sub{font-size:12px;color:var(--text2);margin-top:5px;}
+.stat-icon{position:absolute;top:16px;right:16px;font-size:26px;opacity:0.2;}
+
+/* ── GRID LAYOUTS ────────────────────────────── */
+.grid-60-40{display:grid;grid-template-columns:1.5fr 1fr;gap:20px;}
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:20px;}
+
+/* ── CARD ────────────────────────────────────── */
+.card{
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+  overflow:hidden;
+  margin-bottom:20px;
+}
+.card-hdr{
+  padding:16px 18px;
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;
+}
+.card-hdr-left{display:flex;align-items:center;gap:9px;}
+.card-hdr-icon{font-size:18px;}
+.card-hdr-title{font-size:14px;font-weight:700;}
+.card-hdr-sub{font-size:11px;color:var(--text3);margin-top:1px;}
+.card-body{padding:18px;}
+
+/* ── NEXT ALARM BANNER ───────────────────────── */
+.alarm-banner{
+  background:linear-gradient(135deg,rgba(56,189,248,0.07),rgba(52,211,153,0.05));
+  border:1px solid rgba(56,189,248,0.2);
+  border-radius:var(--radius);
+  padding:18px 20px;
+  display:flex;align-items:center;gap:16px;
+  margin-bottom:22px;
+}
+.alarm-banner-icon{
+  width:54px;height:54px;
+  background:rgba(56,189,248,0.1);
+  border:1px solid rgba(56,189,248,0.3);
+  border-radius:15px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:26px;
+  animation:ring 4s ease-in-out infinite;
+  flex-shrink:0;
+}
+@keyframes ring{0%,85%,100%{transform:rotate(0)}88%{transform:rotate(-12deg)}92%{transform:rotate(12deg)}96%{transform:rotate(-6deg)}}
+.alarm-banner-info{flex:1;}
+.alarm-banner-label{font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:1px;}
+.alarm-banner-time{font-family:'DM Mono',monospace;font-size:26px;color:var(--accent);}
+.alarm-banner-med{font-size:13px;color:var(--text2);margin-top:2px;}
+.alarm-banner-countdown{text-align:right;}
+.countdown-val{font-family:'DM Mono',monospace;font-size:22px;color:var(--accent4);}
+.countdown-lbl{font-size:10px;color:var(--text3);}
+
+/* ── SCHEDULE LIST ───────────────────────────── */
+.schedule-list{display:flex;flex-direction:column;gap:8px;}
+.sched-item{
+  display:flex;align-items:center;gap:12px;
+  padding:13px 14px;
+  background:var(--surface2);
+  border-radius:11px;
+  border:1px solid var(--border);
+  cursor:pointer;transition:all 0.2s;
+}
+.sched-item:hover{border-color:var(--accent);transform:translateX(2px);}
+.sched-item.taken{opacity:0.45;}
+.sched-item.due{border-color:rgba(251,191,36,0.5);background:rgba(251,191,36,0.04);animation:pulse-item 2s infinite;}
+@keyframes pulse-item{0%,100%{box-shadow:none}50%{box-shadow:0 0 14px rgba(251,191,36,0.2)}}
+.sched-item.missed{border-color:rgba(248,113,113,0.4);opacity:0.6;}
+
+.sched-time{
+  font-family:'DM Mono',monospace;font-size:16px;font-weight:500;
+  color:var(--accent);min-width:60px;
+}
+.sched-info{flex:1;}
+.sched-name{font-size:13px;font-weight:600;}
+.sched-dose{font-size:11px;color:var(--text2);margin-top:1px;}
+
+.pill{
+  font-size:10px;font-weight:700;
+  padding:3px 9px;border-radius:20px;
+  text-transform:uppercase;letter-spacing:0.5px;
+}
+.pill-due{background:rgba(251,191,36,0.15);color:var(--accent4);border:1px solid rgba(251,191,36,0.4);animation:blink 1.5s infinite;}
+.pill-taken{background:rgba(52,211,153,0.1);color:var(--accent2);border:1px solid rgba(52,211,153,0.3);}
+.pill-upcoming{background:rgba(56,189,248,0.08);color:var(--accent);border:1px solid rgba(56,189,248,0.2);}
+.pill-missed{background:rgba(248,113,113,0.1);color:var(--accent3);border:1px solid rgba(248,113,113,0.3);}
+
+/* ── COMPLIANCE BARS ─────────────────────────── */
+.comp-days{display:flex;gap:5px;}
+.comp-day{
+  flex:1;height:48px;border-radius:7px;
+  position:relative;overflow:hidden;
+  background:var(--surface2);
+  display:flex;flex-direction:column;
+  align-items:center;justify-content:flex-end;padding-bottom:5px;
+}
+.comp-day-fill{
+  position:absolute;bottom:0;left:0;right:0;
+  border-radius:7px;transition:height 1.2s ease;
+}
+.comp-day-lbl{font-size:9px;color:var(--text3);position:relative;z-index:1;}
+.comp-day-val{font-size:9px;font-weight:700;position:relative;z-index:1;}
+
+/* ── MEDICINES GRID ──────────────────────────── */
+.med-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;}
+.med-card{
+  background:var(--surface2);
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+  padding:16px;
+  cursor:pointer;transition:all 0.2s;
+  position:relative;overflow:hidden;
+}
+.med-card::before{
+  content:'';position:absolute;
+  top:0;left:0;right:0;height:3px;
+  background:var(--mc,var(--accent));
+  box-shadow:0 0 10px var(--mc,var(--accent));
+}
+.med-card:hover{border-color:var(--mc,var(--accent));transform:translateY(-2px);box-shadow:0 8px 24px rgba(0,0,0,0.3);}
+.med-card-top{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:10px;}
+.med-card-name{font-size:15px;font-weight:700;}
+.med-card-generic{font-size:11px;color:var(--text3);margin-top:2px;}
+.med-card-dose{font-family:'DM Mono',monospace;font-size:12px;color:var(--accent2);margin-top:6px;}
+.med-card-times{display:flex;gap:5px;flex-wrap:wrap;margin-top:9px;}
+.time-chip{
+  font-family:'DM Mono',monospace;font-size:11px;
+  background:rgba(56,189,248,0.08);
+  border:1px solid rgba(56,189,248,0.18);
+  color:var(--accent);padding:3px 8px;border-radius:6px;
+}
+.med-stock-bar{margin-top:12px;}
+.stock-lbl{font-size:11px;color:var(--text3);display:flex;justify-content:space-between;margin-bottom:4px;}
+.prog{height:5px;background:var(--surface);border-radius:3px;overflow:hidden;}
+.prog-fill{height:100%;border-radius:3px;transition:width 0.8s ease;}
+.med-card-actions{display:flex;gap:7px;margin-top:12px;}
+
+/* ── MODAL ───────────────────────────────────── */
+.modal-bg{
+  position:fixed;inset:0;
+  background:rgba(0,0,0,0.75);
+  backdrop-filter:blur(6px);
+  z-index:1000;
+  display:none;
+  align-items:center;justify-content:center;
+  padding:20px;
+}
+.modal-bg.show{display:flex;animation:fadeup 0.2s ease;}
+.modal{
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:20px;
+  padding:28px;
+  width:100%;max-width:520px;
+  max-height:90vh;overflow-y:auto;
+  box-shadow:0 40px 80px rgba(0,0,0,0.5);
+}
+.modal-title{
+  font-family:'Playfair Display',serif;
+  font-size:22px;font-weight:700;
+  margin-bottom:22px;
+  display:flex;align-items:center;gap:10px;
+}
+.form-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+.form-select{
+  width:100%;padding:11px 14px;
+  background:var(--bg2);border:1px solid var(--border);
+  border-radius:10px;color:var(--text);
+  font-family:'Sora',sans-serif;font-size:13px;
+  outline:none;transition:all 0.2s;
+}
+.form-select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(56,189,248,0.1);}
+select option{background:var(--surface2);}
+
+.time-adder{display:flex;gap:8px;margin-bottom:8px;}
+.time-chips-wrap{display:flex;flex-wrap:wrap;gap:6px;}
+.time-chip-rm{
+  background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.25);
+  color:var(--accent);padding:5px 10px;border-radius:20px;
+  font-size:12px;font-family:'DM Mono',monospace;
+  display:flex;align-items:center;gap:5px;cursor:pointer;transition:all 0.2s;
+}
+.time-chip-rm:hover{background:rgba(248,113,113,0.1);border-color:var(--accent3);color:var(--accent3);}
+
+/* ── ALARM FULLSCREEN ────────────────────────── */
+.alarm-screen{
+  position:fixed;inset:0;z-index:5000;
+  background:rgba(0,0,0,0.9);
+  backdrop-filter:blur(10px);
+  display:none;
+  align-items:center;justify-content:center;
+}
+.alarm-screen.show{display:flex;animation:fadeup 0.3s ease;}
+.alarm-box{
+  background:var(--surface);
+  border:2px solid var(--accent4);
+  border-radius:24px;
+  padding:44px 36px;
+  text-align:center;max-width:420px;width:100%;
+  box-shadow:0 0 60px rgba(251,191,36,0.25);
+  animation:alarm-glow 1.2s ease-in-out infinite alternate;
+}
+@keyframes alarm-glow{from{box-shadow:0 0 30px rgba(251,191,36,0.15)}to{box-shadow:0 0 80px rgba(251,191,36,0.5)}}
+.alarm-bell{font-size:72px;display:block;margin-bottom:12px;animation:shake 0.4s ease-in-out infinite alternate;}
+@keyframes shake{from{transform:rotate(-15deg) scale(1)}to{transform:rotate(15deg) scale(1.1)}}
+.alarm-time-txt{font-family:'DM Mono',monospace;font-size:52px;font-weight:300;color:var(--accent4);}
+.alarm-med-txt{font-family:'Playfair Display',serif;font-size:28px;font-weight:700;margin:6px 0;}
+.alarm-dose-txt{font-size:15px;color:var(--text2);margin-bottom:6px;}
+.alarm-hw-note{font-size:12px;color:var(--text3);margin-bottom:24px;}
+.alarm-btns{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;}
+
+/* ── TOAST ───────────────────────────────────── */
+.toast-wrap{position:fixed;top:20px;right:20px;z-index:9999;display:flex;flex-direction:column;gap:8px;}
+.toast{
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:13px;
+  padding:14px 18px;min-width:300px;
+  display:flex;align-items:flex-start;gap:11px;
+  box-shadow:0 10px 40px rgba(0,0,0,0.4);
+  animation:slide-in 0.3s ease;
+}
+@keyframes slide-in{from{transform:translateX(110%);opacity:0}to{transform:translateX(0);opacity:1}}
+@keyframes slide-out{from{transform:translateX(0);opacity:1}to{transform:translateX(110%);opacity:0}}
+.toast.removing{animation:slide-out 0.3s ease forwards;}
+.toast.alarm{border-color:rgba(251,191,36,0.4);background:rgba(251,191,36,0.06);}
+.toast.success{border-color:rgba(52,211,153,0.4);background:rgba(52,211,153,0.05);}
+.toast.error{border-color:rgba(248,113,113,0.4);background:rgba(248,113,113,0.05);}
+.toast-ico{font-size:20px;flex-shrink:0;}
+.toast-body{flex:1;}
+.toast-title{font-size:13px;font-weight:700;margin-bottom:2px;}
+.toast-msg{font-size:12px;color:var(--text2);}
+.toast-close{cursor:pointer;color:var(--text3);font-size:17px;line-height:1;}
+
+/* ── DEVICE CARDS ────────────────────────────── */
+.dev-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;}
+.dev-card{
+  background:var(--surface2);
+  border:1px solid var(--border);
+  border-radius:12px;padding:16px;text-align:center;
+  transition:all 0.3s;
+}
+.dev-card.ok{border-color:rgba(52,211,153,0.3);}
+.dev-card.fail{border-color:rgba(248,113,113,0.3);opacity:0.7;}
+.dev-icon{font-size:30px;margin-bottom:8px;}
+.dev-name{font-size:12px;font-weight:700;}
+.dev-status{font-size:11px;color:var(--text3);margin-top:2px;}
+.dev-val{font-family:'DM Mono',monospace;font-size:16px;color:var(--accent);margin-top:6px;}
+
+/* ── HISTORY ─────────────────────────────────── */
+.hist-list{display:flex;flex-direction:column;gap:6px;}
+.hist-item{
+  display:flex;align-items:center;gap:11px;
+  padding:11px 13px;
+  background:var(--surface2);
+  border:1px solid var(--border);
+  border-radius:10px;font-size:13px;
+}
+.hist-ico{font-size:16px;width:22px;text-align:center;}
+.hist-info{flex:1;}
+.hist-med{font-weight:600;}
+.hist-detail{color:var(--text2);font-size:11px;}
+.hist-ts{font-family:'DM Mono',monospace;font-size:11px;color:var(--text3);}
+
+/* ── SETTINGS ────────────────────────────────── */
+.settings-section{margin-bottom:26px;}
+.settings-title{font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:1.5px;margin-bottom:12px;font-weight:600;}
+.setting-row{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:13px 15px;
+  background:var(--surface2);border:1px solid var(--border);
+  border-radius:11px;margin-bottom:7px;
+}
+.setting-info{}
+.setting-name{font-size:13px;font-weight:600;}
+.setting-desc{font-size:11px;color:var(--text2);margin-top:2px;}
+.toggle{
+  width:44px;height:24px;border-radius:12px;
+  background:var(--border);position:relative;
+  cursor:pointer;transition:background 0.3s;flex-shrink:0;
+}
+.toggle::after{
+  content:'';position:absolute;
+  top:3px;left:3px;
+  width:18px;height:18px;
+  background:var(--text3);border-radius:50%;
+  transition:all 0.3s;
+}
+.toggle.on{background:var(--accent);}
+.toggle.on::after{left:23px;background:#0d1b2a;}
+
+/* ── LOGS ────────────────────────────────────── */
+#deviceLogs{
+  font-family:'DM Mono',monospace;
+  font-size:12px;color:var(--text2);
+  line-height:1.9;max-height:380px;overflow-y:auto;
+}
+
+/* ── EMPTY STATE ─────────────────────────────── */
+.empty{text-align:center;padding:40px 20px;color:var(--text3);}
+.empty-ico{font-size:44px;opacity:0.35;margin-bottom:10px;}
+.empty-txt{font-size:14px;}
+
+/* ── FIREBASE CONFIG WARNING ─────────────────── */
+.config-warning{
+  background:rgba(251,191,36,0.08);
+  border:1px solid rgba(251,191,36,0.3);
+  border-radius:12px;padding:16px 18px;
+  margin-bottom:20px;
+  font-size:13px;color:var(--accent4);
+  line-height:1.6;
+}
+.config-warning strong{display:block;font-size:14px;margin-bottom:4px;}
+.config-warning code{
+  background:rgba(0,0,0,0.3);
+  padding:1px 6px;border-radius:4px;
+  font-family:'DM Mono',monospace;font-size:11px;
+}
+
+/* ── SCROLLBAR ───────────────────────────────── */
+::-webkit-scrollbar{width:5px;}
+::-webkit-scrollbar-track{background:var(--bg);}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px;}
+
+/* ── RESPONSIVE ──────────────────────────────── */
+@media(max-width:900px){
+  .stats-grid{grid-template-columns:repeat(2,1fr);}
+  .grid-60-40{grid-template-columns:1fr;}
+  .grid-2{grid-template-columns:1fr;}
+}
+@media(max-width:700px){
+  .sidebar{transform:translateX(-100%);}
+  .sidebar.open{transform:translateX(0);}
+  .main{margin-left:0;}
+  .stats-grid{grid-template-columns:repeat(2,1fr);}
+  .dev-cards{grid-template-columns:1fr 1fr;}
+  .content{padding:14px;}
+  .topbar{padding:12px 16px;}
+}
+
+/* top rainbow line */
+.topline{height:3px;background:linear-gradient(90deg,var(--accent),var(--accent2),var(--accent4),var(--accent3),var(--accent5));position:fixed;top:0;left:0;right:0;z-index:9999;}
+
+input[type="time"],input[type="number"],input[type="color"]{color-scheme:dark;}
+
+/* tag badges */
+.tag{display:inline-block;padding:2px 8px;border-radius:20px;font-size:10px;font-weight:700;}
+.tag-blue{background:rgba(56,189,248,0.12);color:var(--accent);border:1px solid rgba(56,189,248,0.2);}
+.tag-green{background:rgba(52,211,153,0.1);color:var(--accent2);border:1px solid rgba(52,211,153,0.2);}
+.tag-red{background:rgba(248,113,113,0.1);color:var(--accent3);border:1px solid rgba(248,113,113,0.2);}
+.tag-yellow{background:rgba(251,191,36,0.1);color:var(--accent4);border:1px solid rgba(251,191,36,0.2);}
+.tag-purple{background:rgba(167,139,250,0.1);color:var(--accent5);border:1px solid rgba(167,139,250,0.2);}
+
+/* caretaker badge */
+.caretaker-badge{
+  background:linear-gradient(135deg,rgba(167,139,250,0.12),rgba(56,189,248,0.08));
+  border:1px solid rgba(167,139,250,0.25);
+  border-radius:10px;padding:12px 14px;margin-bottom:10px;
+  display:flex;align-items:center;gap:10px;font-size:13px;
+}
+
+/* Patient share card */
+.share-card{
+  background:var(--surface2);border:1px solid var(--border);
+  border-radius:12px;padding:16px;margin-bottom:10px;
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+}
+.share-id{font-family:'DM Mono',monospace;font-size:18px;color:var(--accent);font-weight:500;}
+</style>
+</head>
+<body>
+
+<div class="topline"></div>
+
+<!-- Toasts -->
+<div class="toast-wrap" id="toastWrap"></div>
+
+<!-- Full Alarm Screen -->
+<div class="alarm-screen" id="alarmScreen">
+  <div class="alarm-box">
+    <span class="alarm-bell">🔔</span>
+    <div class="alarm-time-txt" id="alarmTimeTxt">08:00</div>
+    <div class="alarm-med-txt" id="alarmMedTxt">Medicine</div>
+    <div class="alarm-dose-txt" id="alarmDoseTxt">1 tablet — Take with water</div>
+    <div class="alarm-hw-note">🔊 Buzzer activated on your ESP32 device</div>
+    <div class="alarm-btns">
+      <button class="btn btn-success" onclick="markTaken()">✅ Taken</button>
+      <button class="btn btn-warn" onclick="snoozeAlarm()">⏱ Snooze 5min</button>
+      <button class="btn btn-danger" onclick="dismissAlarm()">✕ Dismiss</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ AUTH SCREEN ═══ -->
+<div id="authScreen">
+  <div class="auth-card">
+    <div class="auth-logo">
+      <div class="auth-logo-icon">💊</div>
+      <h1>Medi<span>Sync</span></h1>
+      <p>Smart IoT Medicine Reminder System</p>
+    </div>
+
+    <div id="authConfigWarn" class="config-warning" style="display:none;">
+      <strong>⚠️ Firebase Not Configured Yet</strong>
+      Replace the <code>firebaseConfig</code> values in the HTML with your Firebase project credentials.
+      <a href="https://console.firebase.google.com" target="_blank" style="color:var(--accent4);">Open Firebase Console →</a>
+    </div>
+
+    <div class="auth-tabs">
+      <div class="auth-tab active" id="tabLogin" onclick="switchAuthTab('login')">Sign In</div>
+      <div class="auth-tab" id="tabRegister" onclick="switchAuthTab('register')">Register</div>
+    </div>
+
+    <div id="authError" class="auth-error"></div>
+
+    <!-- Login Form -->
+    <div id="loginForm">
+      <div class="form-group">
+        <label class="form-label">Email</label>
+        <input class="form-input" id="loginEmail" type="email" placeholder="your@email.com">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Password</label>
+        <input class="form-input" id="loginPass" type="password" placeholder="••••••••">
+      </div>
+      <button class="btn-auth" id="loginBtn" onclick="doLogin()">Sign In →</button>
+    </div>
+
+    <!-- Register Form -->
+    <div id="registerForm" style="display:none;">
+      <div class="form-group">
+        <label class="form-label">Full Name</label>
+        <input class="form-input" id="regName" type="text" placeholder="Patient / Caretaker Name">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Email</label>
+        <input class="form-input" id="regEmail" type="email" placeholder="your@email.com">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Password</label>
+        <input class="form-input" id="regPass" type="password" placeholder="Min 6 characters">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Role</label>
+        <select class="form-select" id="regRole">
+          <option value="patient">Patient — Managing my own medicines</option>
+          <option value="caretaker">Caretaker / Doctor — Monitoring a patient</option>
+        </select>
+      </div>
+      <button class="btn-auth" id="regBtn" onclick="doRegister()">Create Account →</button>
+    </div>
+
+    <div class="auth-divider">or continue as</div>
+    <button class="btn-auth" style="background:var(--surface2);border:1px solid var(--border);color:var(--text);box-shadow:none;" onclick="demoMode()">
+      👀 Demo Mode (No Firebase needed)
+    </button>
+  </div>
+</div>
+
+<!-- ═══ ADD MEDICINE MODAL ═══ -->
+<div class="modal-bg" id="addMedModal">
+  <div class="modal">
+    <div class="modal-title">💊 Add Medicine</div>
+    <div class="form-group">
+      <label class="form-label">Medicine Name *</label>
+      <input class="form-input" id="mName" type="text" placeholder="e.g. Metformin 500mg">
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">Generic Name</label>
+        <input class="form-input" id="mGeneric" type="text" placeholder="e.g. Metformin HCl">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Dose *</label>
+        <input class="form-input" id="mDose" type="text" placeholder="e.g. 1 tablet">
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">Category</label>
+        <select class="form-select" id="mCat">
+          <option>Diabetes</option><option>Blood Pressure</option>
+          <option>Cardiac</option><option>Antibiotic</option>
+          <option>Pain Relief</option><option>Vitamin/Supplement</option><option>Other</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Stock (pills)</label>
+        <input class="form-input" id="mStock" type="number" placeholder="30" min="0">
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Instructions</label>
+      <input class="form-input" id="mInstr" type="text" placeholder="e.g. Take with food after meals">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Reminder Times *</label>
+      <div class="time-adder">
+        <input class="form-input" id="mTimeIn" type="time" style="max-width:130px;">
+        <button class="btn btn-ghost" onclick="addTime()">+ Add</button>
+      </div>
+      <div class="time-chips-wrap" id="timesWrap"></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">Color</label>
+        <select class="form-select" id="mColor">
+          <option value="#38bdf8">Sky Blue</option><option value="#34d399">Emerald</option>
+          <option value="#f87171">Rose</option><option value="#fbbf24">Amber</option>
+          <option value="#a78bfa">Violet</option><option value="#fb923c">Orange</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Buzzer Alert</label>
+        <select class="form-select" id="mBuzzer">
+          <option value="1">Yes — Buzzer + Notification</option>
+          <option value="0">Notification Only</option>
+        </select>
+      </div>
+    </div>
+    <div style="display:flex;gap:10px;margin-top:6px;">
+      <button class="btn btn-primary" style="flex:1;" onclick="saveMed()">💾 Save Medicine</button>
+      <button class="btn btn-ghost" onclick="closeModal('addMedModal')">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ ESP32 CONFIG MODAL ═══ -->
+<div class="modal-bg" id="espModal">
+  <div class="modal">
+    <div class="modal-title">📡 ESP32 Device Setup</div>
+
+    <div style="background:rgba(56,189,248,0.06);border:1px solid rgba(56,189,248,0.2);border-radius:10px;padding:14px;margin-bottom:18px;font-size:13px;color:var(--text2);line-height:1.7;">
+      <strong style="color:var(--accent);">How connection works:</strong><br>
+      The ESP32 connects to the same Firebase database your app uses. When your app fires an alarm, it writes a command to Firebase. The ESP32 reads it in real-time and activates the buzzer and display — no IP address needed, works from anywhere!
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">Device ID / Name</label>
+      <input class="form-input" id="espDeviceId" type="text" placeholder="e.g. bedroom-esp32">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Firebase Project URL (same as app)</label>
+      <input class="form-input" id="espFbUrl" type="text" placeholder="https://YOUR-PROJECT-default-rtdb.firebaseio.com">
+    </div>
+    <div class="form-group">
+      <label class="form-label">User UID (auto-filled on login)</label>
+      <input class="form-input" id="espUid" type="text" placeholder="Auto-filled" readonly style="opacity:0.6;">
+    </div>
+
+    <div style="background:var(--surface2);border-radius:10px;padding:14px;margin-bottom:16px;">
+      <div style="font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;">ESP32 Firebase Code — Listen for commands</div>
+      <pre style="font-family:'DM Mono',monospace;font-size:11px;color:var(--accent2);white-space:pre-wrap;line-height:1.6;margin:0;background:none;border:none;padding:0;">// In your ESP32 Arduino code:
+// Listen to Firebase path:
+// /users/{uid}/commands/buzzer
+// When value changes to "1" → beep!
+// Then reset it back to "0"
+
+FirebaseData fbdo;
+Firebase.RTDB.getString(&fbdo,
+  "/users/UID/commands/buzzer");
+if(fbdo.stringData() == "1"){
+  buzzerBeep();
+  Firebase.RTDB.setString(&fbdo,
+    "/users/UID/commands/buzzer","0");
+}</pre>
+    </div>
+
+    <div style="display:flex;gap:10px;">
+      <button class="btn btn-primary" style="flex:1;" onclick="saveEspConfig()">💾 Save Config</button>
+      <button class="btn btn-ghost" onclick="closeModal('espModal')">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ MAIN APP SCREEN ═══ -->
+<div id="appScreen">
+  <div class="layout">
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-logo">
+        <div class="logo-icon">💊</div>
+        <div>
+          <div class="logo-name">Medi<span>Sync</span></div>
+          <div class="logo-ver">IoT Medicine Reminder v3.0</div>
+        </div>
+      </div>
+
+      <div class="user-strip">
+        <div class="user-avatar" id="userAvatar">?</div>
+        <div>
+          <div class="user-name" id="userName">Loading...</div>
+          <div class="user-email" id="userEmail"></div>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <div class="nav-section-label">Main</div>
+        <div class="nav-item active" onclick="showPage('dashboard',this)">
+          <span class="nav-icon">🏠</span> Dashboard
+        </div>
+        <div class="nav-item" onclick="showPage('medicines',this)">
+          <span class="nav-icon">💊</span> Medicines
+          <span class="nav-badge" id="medBadge">0</span>
+        </div>
+        <div class="nav-item" onclick="showPage('schedule',this)">
+          <span class="nav-icon">📅</span> Schedule
+        </div>
+        <div class="nav-item" onclick="showPage('history',this)">
+          <span class="nav-icon">📋</span> History
+        </div>
+
+        <div class="nav-section-label" style="margin-top:6px;">Care Network</div>
+        <div class="nav-item" onclick="showPage('caretaker',this)">
+          <span class="nav-icon">👩‍⚕️</span> Caretaker View
+        </div>
+
+        <div class="nav-section-label" style="margin-top:6px;">Hardware</div>
+        <div class="nav-item" onclick="showPage('devices',this)">
+          <span class="nav-icon">🔌</span> ESP32 Devices
+        </div>
+
+        <div class="nav-section-label" style="margin-top:6px;">System</div>
+        <div class="nav-item" onclick="showPage('settings',this)">
+          <span class="nav-icon">⚙️</span> Settings
+        </div>
+      </nav>
+
+      <div class="device-panel">
+        <div class="device-panel-title">Hardware Status</div>
+        <div class="device-row">
+          <div class="device-row-left">
+            <div class="dot on" id="sbEsp32"></div>ESP32
+          </div>
+          <span style="font-size:11px;color:var(--accent2);" id="sbEsp32Txt">Online</span>
+        </div>
+        <div class="device-row">
+          <div class="device-row-left">
+            <div class="dot on" id="sbDisplay"></div>OLED
+          </div>
+          <span style="font-size:11px;color:var(--accent2);">Active</span>
+        </div>
+        <div class="device-row">
+          <div class="device-row-left">
+            <div class="dot on" id="sbBuzzer"></div>Buzzer
+          </div>
+          <span style="font-size:11px;color:var(--accent2);" id="sbBuzzerTxt">Ready</span>
+        </div>
+        <div class="device-row">
+          <div class="device-row-left">
+            <div class="dot on" id="sbFirebase"></div>Firebase
+          </div>
+          <span style="font-size:11px;color:var(--accent2);" id="sbFirebaseTxt">Connected</span>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <button class="btn-sm-icon" onclick="openModal('espModal')">📡 Device</button>
+        <button class="btn-sm-icon" onclick="doSignOut()" style="color:var(--accent3);">↩ Logout</button>
+      </div>
+    </aside>
+
+    <!-- MAIN -->
+    <main class="main">
+      <header class="topbar">
+        <div class="topbar-left">
+          <h2 id="pageTitle">Dashboard</h2>
+          <p id="pageSub">Today's medication overview</p>
+        </div>
+        <div class="topbar-right">
+          <div class="clock-display" id="clockDisplay">00:00:00</div>
+          <button class="btn btn-ghost" onclick="openModal('espModal')">📡 ESP32</button>
+          <button class="btn btn-primary" onclick="openModal('addMedModal')">+ Add Medicine</button>
+        </div>
+      </header>
+
+      <div class="content">
+
+        <!-- ════ DASHBOARD PAGE ════ -->
+        <div class="page active" id="page-dashboard">
+
+          <!-- Next alarm banner -->
+          <div class="alarm-banner" id="nextAlarmBanner">
+            <div class="alarm-banner-icon">🔔</div>
+            <div class="alarm-banner-info">
+              <div class="alarm-banner-label">Next Reminder</div>
+              <div class="alarm-banner-time" id="nbTime">—</div>
+              <div class="alarm-banner-med" id="nbMed">No upcoming reminders</div>
+            </div>
+            <div class="alarm-banner-countdown">
+              <div class="countdown-val" id="nbCountdown">—</div>
+              <div class="countdown-lbl">time remaining</div>
+            </div>
+          </div>
+
+          <!-- Stats -->
+          <div class="stats-grid">
+            <div class="stat-card" style="--c:var(--accent2)">
+              <div class="stat-icon">✅</div>
+              <div class="stat-label">Taken Today</div>
+              <div class="stat-val" id="sTaken">0</div>
+              <div class="stat-sub" id="sCompPct">—</div>
+            </div>
+            <div class="stat-card" style="--c:var(--accent4)">
+              <div class="stat-icon">⏰</div>
+              <div class="stat-label">Pending</div>
+              <div class="stat-val" id="sPending">0</div>
+              <div class="stat-sub">doses remaining</div>
+            </div>
+            <div class="stat-card" style="--c:var(--accent3)">
+              <div class="stat-icon">⚠️</div>
+              <div class="stat-label">Missed Today</div>
+              <div class="stat-val" id="sMissed" style="color:var(--accent3)">0</div>
+              <div class="stat-sub">doses missed</div>
+            </div>
+            <div class="stat-card" style="--c:var(--accent)">
+              <div class="stat-icon">💊</div>
+              <div class="stat-label">Active Meds</div>
+              <div class="stat-val" id="sMedCount">0</div>
+              <div class="stat-sub">registered</div>
+            </div>
+          </div>
+
+          <div class="grid-60-40">
+            <!-- Today schedule -->
+            <div class="card">
+              <div class="card-hdr">
+                <div class="card-hdr-left">
+                  <span class="card-hdr-icon">📅</span>
+                  <div>
+                    <div class="card-hdr-title">Today's Schedule</div>
+                    <div class="card-hdr-sub" id="todayDateLbl"></div>
+                  </div>
+                </div>
+              </div>
+              <div class="card-body">
+                <div class="schedule-list" id="dashSchedList">
+                  <div class="empty"><div class="empty-ico">💊</div><div class="empty-txt">Add medicines to see your schedule</div></div>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <!-- Weekly compliance -->
+              <div class="card">
+                <div class="card-hdr">
+                  <div class="card-hdr-left">
+                    <span class="card-hdr-icon">📊</span>
+                    <div>
+                      <div class="card-hdr-title">Weekly Compliance</div>
+                      <div class="card-hdr-sub" id="weeklyPct">—% average</div>
+                    </div>
+                  </div>
+                </div>
+                <div class="card-body">
+                  <div class="comp-days" id="compDays"></div>
+                  <div style="display:flex;justify-content:space-between;margin-top:5px;">
+                    <span style="font-size:9px;color:var(--text3);">Mon</span><span style="font-size:9px;color:var(--text3);">Tue</span>
+                    <span style="font-size:9px;color:var(--text3);">Wed</span><span style="font-size:9px;color:var(--text3);">Thu</span>
+                    <span style="font-size:9px;color:var(--text3);">Fri</span><span style="font-size:9px;color:var(--text3);">Sat</span>
+                    <span style="font-size:9px;color:var(--text3);">Sun</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Device quick status -->
+              <div class="card">
+                <div class="card-hdr">
+                  <div class="card-hdr-left">
+                    <span class="card-hdr-icon">🔌</span>
+                    <div><div class="card-hdr-title">Device Status</div></div>
+                  </div>
+                  <button class="btn btn-ghost" style="padding:6px 10px;font-size:12px;" onclick="pingFirebase()">↻ Refresh</button>
+                </div>
+                <div class="card-body">
+                  <div class="dev-cards">
+                    <div class="dev-card ok" id="dcESP">
+                      <div class="dev-icon">🖥️</div>
+                      <div class="dev-name">ESP32</div>
+                      <div class="dev-status" id="dcEspSt">Firebase</div>
+                      <div class="dev-val">Online</div>
+                    </div>
+                    <div class="dev-card ok" id="dcOLED">
+                      <div class="dev-icon">📺</div>
+                      <div class="dev-name">OLED</div>
+                      <div class="dev-status">Display</div>
+                      <div class="dev-val">128×64</div>
+                    </div>
+                    <div class="dev-card ok" id="dcBuzz">
+                      <div class="dev-icon">🔊</div>
+                      <div class="dev-name">Buzzer</div>
+                      <div class="dev-status" id="dcBuzzSt">Standby</div>
+                      <div class="dev-val">Active</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ════ MEDICINES PAGE ════ -->
+        <div class="page" id="page-medicines">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;">
+            <div style="font-size:13px;color:var(--text2);" id="medCountLbl">0 medicines</div>
+            <button class="btn btn-primary" onclick="openModal('addMedModal')">+ Add Medicine</button>
+          </div>
+          <div class="med-grid" id="medGrid">
+            <div class="empty" style="grid-column:1/-1"><div class="empty-ico">💊</div><div class="empty-txt">No medicines yet</div></div>
+          </div>
+        </div>
+
+        <!-- ════ SCHEDULE PAGE ════ -->
+        <div class="page" id="page-schedule">
+          <div class="card">
+            <div class="card-hdr">
+              <div class="card-hdr-left">
+                <span class="card-hdr-icon">📅</span>
+                <div><div class="card-hdr-title">Full Daily Schedule</div><div class="card-hdr-sub" id="fullSchedDate"></div></div>
+              </div>
+            </div>
+            <div class="card-body">
+              <div class="schedule-list" id="fullSchedList">
+                <div class="empty"><div class="empty-ico">📅</div><div class="empty-txt">Add medicines to see schedule</div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ════ HISTORY PAGE ════ -->
+        <div class="page" id="page-history">
+          <div class="card">
+            <div class="card-hdr">
+              <div class="card-hdr-left">
+                <span class="card-hdr-icon">📋</span>
+                <div><div class="card-hdr-title">Medication History</div></div>
+              </div>
+              <button class="btn btn-danger" style="padding:6px 10px;font-size:12px;" onclick="clearHistory()">🗑 Clear</button>
+            </div>
+            <div class="card-body">
+              <div class="hist-list" id="histList">
+                <div class="empty"><div class="empty-ico">📋</div><div class="empty-txt">No history yet</div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ════ CARETAKER PAGE ════ -->
+        <div class="page" id="page-caretaker">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-hdr">
+                <div class="card-hdr-left">
+                  <span class="card-hdr-icon">👩‍⚕️</span>
+                  <div><div class="card-hdr-title">Share With Caretaker</div><div class="card-hdr-sub">Give this ID to your doctor/family</div></div>
+                </div>
+              </div>
+              <div class="card-body">
+                <div style="font-size:13px;color:var(--text2);margin-bottom:12px;">Your caretaker can monitor your medication compliance in real-time by entering your Patient ID:</div>
+                <div class="share-card">
+                  <div>
+                    <div style="font-size:11px;color:var(--text3);margin-bottom:4px;">YOUR PATIENT ID</div>
+                    <div class="share-id" id="patientUID">—</div>
+                  </div>
+                  <button class="btn btn-ghost" onclick="copyUID()">📋 Copy</button>
+                </div>
+                <div style="font-size:12px;color:var(--text3);margin-top:10px;">⚠️ Only share with trusted people. They can view your schedule and compliance — but cannot modify anything.</div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-hdr">
+                <div class="card-hdr-left">
+                  <span class="card-hdr-icon">🔍</span>
+                  <div><div class="card-hdr-title">Monitor a Patient</div><div class="card-hdr-sub">Enter patient ID to view their schedule</div></div>
+                </div>
+              </div>
+              <div class="card-body">
+                <div class="form-group">
+                  <label class="form-label">Patient ID</label>
+                  <input class="form-input" id="watchUID" type="text" placeholder="Paste patient ID here">
+                </div>
+                <button class="btn btn-primary" style="width:100%" onclick="loadPatientView()">👁 View Patient</button>
+                <div id="patientViewResult" style="margin-top:16px;"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ════ DEVICES PAGE ════ -->
+        <div class="page" id="page-devices">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-hdr">
+                <div class="card-hdr-left">
+                  <span class="card-hdr-icon">📡</span>
+                  <div><div class="card-hdr-title">Firebase Connection</div><div class="card-hdr-sub">ESP32 communicates via Firebase RTDB</div></div>
+                </div>
+              </div>
+              <div class="card-body">
+                <div style="background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:14px;margin-bottom:14px;">
+                  <div style="font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;">Connection Architecture</div>
+                  <div style="font-size:13px;color:var(--text2);line-height:1.7;">
+                    App → Firebase RTDB → ESP32 (anywhere in world)<br>
+                    No IP address. No port forwarding. Works on any network.
+                  </div>
+                </div>
+
+                <div style="display:flex;flex-direction:column;gap:8px;">
+                  <div style="display:flex;align-items:center;justify-content:space-between;padding:13px;background:var(--surface2);border-radius:10px;border:1px solid var(--border);">
+                    <div style="display:flex;align-items:center;gap:10px;">
+                      <span style="font-size:24px;">🔊</span>
+                      <div><div style="font-size:13px;font-weight:600;">Test Buzzer</div><div style="font-size:11px;color:var(--text2);">Writes command to Firebase → ESP32 beeps</div></div>
+                    </div>
+                    <button class="btn btn-danger" style="padding:7px 12px;font-size:12px;" onclick="testBuzzer()">▶ Test</button>
+                  </div>
+                  <div style="display:flex;align-items:center;justify-content:space-between;padding:13px;background:var(--surface2);border-radius:10px;border:1px solid var(--border);">
+                    <div style="display:flex;align-items:center;gap:10px;">
+                      <span style="font-size:24px;">📺</span>
+                      <div><div style="font-size:13px;font-weight:600;">Update Display</div><div style="font-size:11px;color:var(--text2);">Push next medicine to OLED via Firebase</div></div>
+                    </div>
+                    <button class="btn btn-ghost" style="padding:7px 12px;font-size:12px;" onclick="pushDisplay()">📤 Push</button>
+                  </div>
+                  <div style="display:flex;align-items:center;justify-content:space-between;padding:13px;background:var(--surface2);border-radius:10px;border:1px solid var(--border);">
+                    <div style="display:flex;align-items:center;gap:10px;">
+                      <span style="font-size:24px;">❤️</span>
+                      <div><div style="font-size:13px;font-weight:600;">Firebase Ping</div><div style="font-size:11px;color:var(--text2);">Write/read test to verify database</div></div>
+                    </div>
+                    <button class="btn btn-success" style="padding:7px 12px;font-size:12px;" onclick="pingFirebase()">🏓 Ping</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-hdr">
+                <div class="card-hdr-left">
+                  <span class="card-hdr-icon">📋</span>
+                  <div><div class="card-hdr-title">System Logs</div></div>
+                </div>
+                <button class="btn btn-ghost" style="padding:5px 9px;font-size:11px;" onclick="clearLogs()">Clear</button>
+              </div>
+              <div class="card-body" style="padding:14px;">
+                <div id="deviceLogs">
+                  <div style="color:var(--accent2)">[SYSTEM] MediSync v3.0 started</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ════ SETTINGS PAGE ════ -->
+        <div class="page" id="page-settings">
+          <div style="max-width:600px;">
+
+            <div class="settings-section">
+              <div class="settings-title">Notifications</div>
+              <div class="setting-row">
+                <div class="setting-info"><div class="setting-name">Browser Notifications</div><div class="setting-desc">System pop-up when medicine is due</div></div>
+                <div class="toggle on" id="togBrowserNotif" onclick="tog('browserNotif',this)"></div>
+              </div>
+              <div class="setting-row">
+                <div class="setting-info"><div class="setting-name">Alarm Sound</div><div class="setting-desc">Play audio alarm in browser</div></div>
+                <div class="toggle on" id="togSound" onclick="tog('sound',this)"></div>
+              </div>
+              <div class="setting-row">
+                <div class="setting-info"><div class="setting-name">ESP32 Buzzer via Firebase</div><div class="setting-desc">Write Firebase command to trigger hardware buzzer</div></div>
+                <div class="toggle on" id="togBuzzerFB" onclick="tog('buzzerFB',this)"></div>
+              </div>
+              <div class="setting-row">
+                <div class="setting-info"><div class="setting-name">OLED Display Update</div><div class="setting-desc">Push medicine info to ESP32 screen via Firebase</div></div>
+                <div class="toggle on" id="togOLED" onclick="tog('oled',this)"></div>
+              </div>
+            </div>
+
+            <div class="settings-section">
+              <div class="settings-title">Behaviour</div>
+              <div class="setting-row">
+                <div class="setting-info"><div class="setting-name">Auto-mark Missed</div><div class="setting-desc">Mark as missed if not acknowledged within 30 min</div></div>
+                <div class="toggle on" id="togAutoMiss" onclick="tog('autoMiss',this)"></div>
+              </div>
+              <div class="setting-row">
+                <div class="setting-info"><div class="setting-name">Snooze Duration</div></div>
+                <select class="form-select" style="width:110px;" id="snoozeDur">
+                  <option>5 min</option><option>10 min</option><option>15 min</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="settings-section">
+              <div class="settings-title">Account</div>
+              <div class="setting-row">
+                <div class="setting-info">
+                  <div class="setting-name" id="settUserName">—</div>
+                  <div class="setting-desc" id="settUserEmail">—</div>
+                </div>
+                <button class="btn btn-danger" onclick="doSignOut()">↩ Sign Out</button>
+              </div>
+            </div>
+
+            <div class="settings-section">
+              <div class="settings-title">Data</div>
+              <div style="display:flex;gap:10px;">
+                <button class="btn btn-ghost" onclick="exportData()">📦 Export JSON</button>
+                <button class="btn btn-danger" onclick="clearAll()">🗑 Clear All</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div><!-- /content -->
+    </main>
+  </div>
+</div><!-- /appScreen -->
+
+<script>
+// ═══════════════════════════════════════════════════
+// WAIT FOR FIREBASE MODULE TO LOAD
+// ═══════════════════════════════════════════════════
+function waitFirebase(cb){
+  if(window._firebase) cb();
+  else setTimeout(()=>waitFirebase(cb), 80);
+}
+
+// ═══════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════
+let currentUser = null;
+let medicines   = [];
+let history_log = [];
+let todayStatus = {};
+let settings = { browserNotif:true, sound:true, buzzerFB:true, oled:true, autoMiss:true };
+let tempTimes   = [];
+let activeAlarm = null;
+let firingAlarms = {};
+let demoModeOn  = false;
+
+const pageTitles = {
+  dashboard:  ['Dashboard', "Today's medication overview"],
+  medicines:  ['Medicines', 'Manage your medication list'],
+  schedule:   ['Schedule', 'Full daily reminder schedule'],
+  history:    ['History', 'Medication intake log'],
+  caretaker:  ['Care Network', 'Remote monitoring & sharing'],
+  devices:    ['ESP32 Devices', 'Firebase IoT connection'],
+  settings:   ['Settings', 'Configure reminders & account'],
+};
+
+function todayKey(){ return new Date().toISOString().slice(0,10); }
+function uid(){ return currentUser?.uid || 'demo'; }
+function dbPath(p){ return `users/${uid()}/${p}`; }
+
+// ═══════════════════════════════════════════════════
+// FIREBASE AUTH
+// ═══════════════════════════════════════════════════
+function switchAuthTab(tab){
+  document.getElementById('tabLogin').classList.toggle('active', tab==='login');
+  document.getElementById('tabRegister').classList.toggle('active', tab==='register');
+  document.getElementById('loginForm').style.display = tab==='login'?'block':'none';
+  document.getElementById('registerForm').style.display = tab==='register'?'block':'none';
+  hideAuthError();
+}
+
+function showAuthError(msg){
+  const el = document.getElementById('authError');
+  el.textContent = msg;
+  el.style.display = 'block';
+}
+function hideAuthError(){ document.getElementById('authError').style.display='none'; }
+
+async function doLogin(){
+  const email = document.getElementById('loginEmail').value.trim();
+  const pass  = document.getElementById('loginPass').value;
+  if(!email||!pass){ showAuthError('Please fill in all fields.'); return; }
+  const btn = document.getElementById('loginBtn');
+  btn.disabled=true; btn.textContent='Signing in...';
+  try {
+    const {auth,signInWithEmailAndPassword} = window._firebase;
+    await signInWithEmailAndPassword(auth, email, pass);
+  } catch(e){
+    showAuthError(e.message.replace('Firebase: ',''));
+    btn.disabled=false; btn.textContent='Sign In →';
+  }
+}
+
+async function doRegister(){
+  const name  = document.getElementById('regName').value.trim();
+  const email = document.getElementById('regEmail').value.trim();
+  const pass  = document.getElementById('regPass').value;
+  const role  = document.getElementById('regRole').value;
+  if(!name||!email||!pass){ showAuthError('Please fill in all fields.'); return; }
+  const btn = document.getElementById('regBtn');
+  btn.disabled=true; btn.textContent='Creating account...';
+  try {
+    const {auth,db,createUserWithEmailAndPassword,updateProfile,ref,set} = window._firebase;
+    const cred = await createUserWithEmailAndPassword(auth, email, pass);
+    await updateProfile(cred.user, {displayName: name});
+    await set(ref(db, dbPath('profile')), {name, email, role, createdAt: Date.now()});
+  } catch(e){
+    showAuthError(e.message.replace('Firebase: ',''));
+    btn.disabled=false; btn.textContent='Create Account →';
+  }
+}
+
+async function doSignOut(){
+  if(demoModeOn){ demoModeOn=false; medicines=[]; history_log=[]; todayStatus={}; showAuth(); return; }
+  try {
+    const {auth,signOut} = window._firebase;
+    await signOut(auth);
+  } catch(e){ showAuth(); }
+}
+
+function demoMode(){
+  demoModeOn = true;
+  currentUser = {uid:'demo', displayName:'Demo User', email:'demo@medisync.app'};
+  medicines = [
+    {id:'d1',name:'Metformin 500mg',generic:'Metformin HCl',dose:'1 tablet',category:'Diabetes',stock:28,instructions:'Take with food',times:['08:00','20:00'],color:'#38bdf8',buzzer:true},
+    {id:'d2',name:'Amlodipine 5mg',generic:'Amlodipine Besylate',dose:'1 tablet',category:'Blood Pressure',stock:14,instructions:'Morning only',times:['09:00'],color:'#f87171',buzzer:true},
+    {id:'d3',name:'Vitamin D3',generic:'Cholecalciferol',dose:'1 capsule',category:'Vitamin/Supplement',stock:60,instructions:'With breakfast',times:['08:00'],color:'#fbbf24',buzzer:false},
+  ];
+  showApp();
+  toast('info','👀 Demo Mode','Running without Firebase. Data is local only.');
+  addLog('[DEMO] Running in demo mode — Firebase not connected');
+}
+
+function showAuth(){
+  document.getElementById('authScreen').style.display='flex';
+  document.getElementById('appScreen').style.display='none';
+}
+
+function showApp(){
+  document.getElementById('authScreen').style.display='none';
+  document.getElementById('appScreen').style.display='block';
+  initApp();
+}
+
+// ═══════════════════════════════════════════════════
+// FIREBASE AUTH STATE
+// ═══════════════════════════════════════════════════
+waitFirebase(()=>{
+  const {auth, onAuthStateChanged} = window._firebase;
+
+  // Check if Firebase is configured
+  try {
+    onAuthStateChanged(auth, user=>{
+      if(user){
+        currentUser = user;
+        loadFromFirebase();
+        showApp();
+      } else {
+        showAuth();
+      }
+    });
+  } catch(e){
+    document.getElementById('authConfigWarn').style.display='block';
+    showAuth();
+  }
+});
+
+// ═══════════════════════════════════════════════════
+// FIREBASE DATA OPS
+// ═══════════════════════════════════════════════════
+function loadFromFirebase(){
+  if(demoModeOn) return;
+  const {db,ref,onValue} = window._firebase;
+
+  // Listen to medicines
+  onValue(ref(db, dbPath('medicines')), snap=>{
+    medicines = [];
+    if(snap.exists()){
+      snap.forEach(child=>medicines.push({id:child.key,...child.val()}));
+    }
+    renderAll();
+    addLog('[FB] Medicines synced from Firebase');
+  });
+
+  // Listen to history
+  onValue(ref(db, dbPath('history')), snap=>{
+    history_log = [];
+    if(snap.exists()){
+      snap.forEach(child=>history_log.push({id:child.key,...child.val()}));
+      history_log.reverse();
+    }
+    renderHistory();
+  });
+
+  // Listen to today status
+  const todayRef = ref(db, dbPath(`todayStatus/${todayKey()}`));
+  onValue(todayRef, snap=>{
+    todayStatus = snap.exists() ? snap.val() : {};
+    renderDashboard();
+  });
+
+  // Listen for ESP32 online status
+  onValue(ref(db, dbPath('device/lastSeen')), snap=>{
+    if(snap.exists()){
+      const ts = snap.val();
+      const diff = Date.now() - ts;
+      const online = diff < 30000; // 30s heartbeat
+      document.getElementById('sbEsp32').className = online?'dot on':'dot off';
+      document.getElementById('sbEsp32Txt').textContent = online ? 'Online':'Offline';
+      document.getElementById('dcESP').className = online?'dev-card ok':'dev-card fail';
+    }
+  });
+}
+
+async function saveMedFirebase(med){
+  if(demoModeOn){ medicines.push(med); renderAll(); return; }
+  const {db,ref,set} = window._firebase;
+  await set(ref(db, dbPath(`medicines/${med.id}`)), med);
+}
+
+async function deleteMedFirebase(id){
+  if(demoModeOn){ medicines=medicines.filter(m=>m.id!==id); renderAll(); return; }
+  const {db,ref,remove} = window._firebase;
+  await remove(ref(db, dbPath(`medicines/${id}`)));
+}
+
+async function setTodayStatus(sid, status){
+  if(demoModeOn){ todayStatus[sid]=status; renderDashboard(); return; }
+  const {db,ref,set} = window._firebase;
+  await set(ref(db, dbPath(`todayStatus/${todayKey()}/${sid}`)), status);
+}
+
+async function addHistoryFirebase(entry){
+  if(demoModeOn){ history_log.unshift(entry); renderHistory(); return; }
+  const {db,ref,push} = window._firebase;
+  await push(ref(db, dbPath('history')), entry);
+}
+
+async function sendFirebaseCommand(cmd, val){
+  if(demoModeOn){ addLog(`[FB-DEMO] Would send command: ${cmd}=${val}`); return; }
+  try {
+    const {db,ref,set} = window._firebase;
+    await set(ref(db, dbPath(`commands/${cmd}`)), val);
+    addLog(`[FB] Command sent: ${cmd}=${val}`);
+  } catch(e){ addLog(`[FB] Command failed: ${e.message}`); }
+}
+
+// ═══════════════════════════════════════════════════
+// CLOCK + ALARM CHECK
+// ═══════════════════════════════════════════════════
+function tick(){
+  const now = new Date();
+  document.getElementById('clockDisplay').textContent = now.toLocaleTimeString('en-GB');
+  checkAlarms(now);
+  updateNextAlarm();
+}
+setInterval(tick, 1000);
+tick();
+
+function checkAlarms(now){
+  const hh = String(now.getHours()).padStart(2,'0');
+  const mm = String(now.getMinutes()).padStart(2,'0');
+  const timeNow = `${hh}:${mm}`;
+  const key = todayKey();
+  for(const med of medicines){
+    for(const t of med.times){
+      const sid = `${med.id}_${t}`;
+      const fkey = `${key}_${sid}`;
+      if(t===timeNow && !firingAlarms[fkey] && todayStatus[sid]!=='taken'){
+        firingAlarms[fkey]=true;
+        triggerAlarm(med,t,sid);
+      }
+    }
+  }
+}
+
+function triggerAlarm(med, time, sid){
+  activeAlarm={med,time,sid};
+  document.getElementById('alarmTimeTxt').textContent=time;
+  document.getElementById('alarmMedTxt').textContent=med.name;
+  document.getElementById('alarmDoseTxt').textContent=`${med.dose} — ${med.instructions||'Take as prescribed'}`;
+  document.getElementById('alarmScreen').classList.add('show');
+
+  if(settings.sound) playAlarmAudio();
+  if(settings.browserNotif && Notification.permission==='granted')
+    new Notification('💊 Medicine Reminder',{body:`Time to take ${med.name} — ${med.dose}`});
+
+  if(settings.buzzerFB && med.buzzer){
+    sendFirebaseCommand('buzzer','1');
+    document.getElementById('sbBuzzer').className='dot warn';
+    document.getElementById('sbBuzzerTxt').textContent='ACTIVE';
+    document.getElementById('dcBuzzSt').textContent='BEEPING';
+    setTimeout(()=>{
+      document.getElementById('sbBuzzer').className='dot on';
+      document.getElementById('sbBuzzerTxt').textContent='Ready';
+      document.getElementById('dcBuzzSt').textContent='Standby';
+      sendFirebaseCommand('buzzer','0');
+    }, 5000);
+  }
+
+  if(settings.oled) sendFirebaseCommand('display', JSON.stringify({l1:'ALARM!',l2:med.name.slice(0,16),l3:med.dose,l4:time}));
+
+  toast('alarm','🔔 Medicine Due!',`${med.name} — ${med.dose}`);
+  addLog(`[ALARM] Fired: ${med.name} at ${time}`);
+}
+
+function markTaken(){
+  if(!activeAlarm)return;
+  const {med,time,sid}=activeAlarm;
+  setTodayStatus(sid,'taken');
+  if(med.stock>0){med.stock--;saveMedFirebase(med);}
+  addHistoryFirebase({medName:med.name,dose:med.dose,time,status:'taken',timestamp:Date.now()});
+  document.getElementById('alarmScreen').classList.remove('show');
+  toast('success','✅ Taken',`${med.name} logged.`);
+  sendFirebaseCommand('display',JSON.stringify({l1:'Taken!',l2:med.name.slice(0,16),l3:'Good job :)',l4:time}));
+  addLog(`[TAKEN] ${med.name} at ${time}`);
+  activeAlarm=null;
+}
+
+function snoozeAlarm(){
+  if(!activeAlarm)return;
+  document.getElementById('alarmScreen').classList.remove('show');
+  const {med,time,sid}=activeAlarm;
+  toast('info','⏱ Snoozed','Reminder in 5 minutes.');
+  setTimeout(()=>{ if(todayStatus[sid]!=='taken') triggerAlarm(med,time,sid); },5*60*1000);
+  activeAlarm=null;
+}
+
+function dismissAlarm(){
+  if(!activeAlarm)return;
+  const {med,time,sid}=activeAlarm;
+  setTodayStatus(sid,'missed');
+  addHistoryFirebase({medName:med.name,dose:med.dose,time,status:'missed',timestamp:Date.now()});
+  document.getElementById('alarmScreen').classList.remove('show');
+  toast('error','❌ Dismissed',`${med.name} marked missed.`);
+  addLog(`[MISSED] ${med.name} at ${time}`);
+  activeAlarm=null;
+}
+
+// ═══════════════════════════════════════════════════
+// NAVIGATION
+// ═══════════════════════════════════════════════════
+function showPage(id,el){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+  document.getElementById('page-'+id).classList.add('active');
+  el.classList.add('active');
+  const [t,s]=pageTitles[id];
+  document.getElementById('pageTitle').textContent=t;
+  document.getElementById('pageSub').textContent=s;
+  if(id==='schedule') renderFullSchedule();
+  if(id==='history') renderHistory();
+}
+
+// ═══════════════════════════════════════════════════
+// INIT APP
+// ═══════════════════════════════════════════════════
+function initApp(){
+  const name = currentUser.displayName||currentUser.email||'User';
+  const email = currentUser.email||'Demo';
+  document.getElementById('userName').textContent=name;
+  document.getElementById('userEmail').textContent=email;
+  document.getElementById('userAvatar').textContent=name[0].toUpperCase();
+  document.getElementById('patientUID').textContent=uid();
+  document.getElementById('espUid').value=uid();
+  document.getElementById('settUserName').textContent=name;
+  document.getElementById('settUserEmail').textContent=email;
+
+  if(Notification.permission==='default') Notification.requestPermission();
+  renderAll();
+  addLog(`[AUTH] Signed in as ${email}`);
+  addLog(`[MEDS] ${medicines.length} medicines loaded`);
+}
+
+// ═══════════════════════════════════════════════════
+// RENDER ALL
+// ═══════════════════════════════════════════════════
+function renderAll(){
+  renderDashboard();
+  renderMedGrid();
+  updateBadge();
+}
+
+// ═══════════════════════════════════════════════════
+// DASHBOARD
+// ═══════════════════════════════════════════════════
+function renderDashboard(){
+  const slots = getAllSlots();
+  const taken = slots.filter(s=>s.status==='taken').length;
+  const missed= slots.filter(s=>s.status==='missed').length;
+  const pending=slots.filter(s=>s.status!=='taken'&&s.status!=='missed').length;
+  const total = slots.length;
+  const pct   = total?Math.round(taken/total*100):0;
+
+  document.getElementById('sTaken').textContent=taken;
+  document.getElementById('sPending').textContent=pending;
+  document.getElementById('sMissed').textContent=missed;
+  document.getElementById('sMedCount').textContent=medicines.length;
+  document.getElementById('sCompPct').textContent=total?`${pct}% compliance (${total} total)`:'No schedule today';
+
+  const dateStr=new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
+  document.getElementById('todayDateLbl').textContent=dateStr;
+  document.getElementById('fullSchedDate').textContent=dateStr;
+
+  renderTodaySchedule(slots,'dashSchedList');
+  renderComplianceBars();
+  updateNextAlarm();
+}
+
+function getAllSlots(){
+  const slots=[];
+  for(const med of medicines){
+    for(const t of med.times){
+      const sid=`${med.id}_${t}`;
+      slots.push({med,time:t,sid,status:todayStatus[sid]||'upcoming'});
+    }
+  }
+  return slots.sort((a,b)=>a.time.localeCompare(b.time));
+}
+
+function slotRealStatus(slot){
+  if(slot.status==='taken') return 'taken';
+  if(slot.status==='missed') return 'missed';
+  const [h,m]=slot.time.split(':').map(Number);
+  const now=new Date();
+  const diff=(h*60+m)-(now.getHours()*60+now.getMinutes());
+  if(diff<=0&&diff>-30) return 'due';
+  if(diff<=-30) return 'missed';
+  return 'upcoming';
+}
+
+function renderTodaySchedule(slots, containerId){
+  const c=document.getElementById(containerId);
+  if(!slots.length){
+    c.innerHTML='<div class="empty"><div class="empty-ico">💊</div><div class="empty-txt">No medicines scheduled</div></div>';
+    return;
+  }
+  c.innerHTML=slots.map(s=>{
+    const rs=slotRealStatus(s);
+    const pillMap={taken:'pill-taken',missed:'pill-missed',due:'pill-due',upcoming:'pill-upcoming'};
+    const pillTxt={taken:'Taken ✅',missed:'Missed ⚠️',due:'Due Now!',upcoming:'Upcoming'};
+    return `<div class="sched-item ${rs==='taken'?'taken':''} ${rs==='due'?'due':''} ${rs==='missed'?'missed':''}"
+      onclick="toggleTaken('${s.sid}','${s.med.name}','${s.time}','${s.med.id}')">
+      <div class="sched-time" style="color:${s.med.color}">${s.time}</div>
+      <div class="sched-info">
+        <div class="sched-name">${s.med.name}</div>
+        <div class="sched-dose">${s.med.dose} — ${s.med.instructions||'Take as prescribed'}</div>
+      </div>
+      <span class="pill ${pillMap[rs]}">${pillTxt[rs]}</span>
+    </div>`;
+  }).join('');
+}
+
+function renderFullSchedule(){
+  const slots=getAllSlots();
+  renderTodaySchedule(slots,'fullSchedList');
+}
+
+function renderComplianceBars(){
+  const vals=[78,92,65,100,88,72,55];
+  const avg=Math.round(vals.reduce((a,b)=>a+b,0)/7);
+  document.getElementById('weeklyPct').textContent=`${avg}% average`;
+  document.getElementById('compDays').innerHTML=vals.map(v=>{
+    const color=v>=80?'var(--accent2)':v>=50?'var(--accent4)':'var(--accent3)';
+    return `<div class="comp-day">
+      <div class="comp-day-fill" style="height:${v}%;background:${color}20;border-top:2px solid ${color};"></div>
+      <div class="comp-day-val" style="color:${color}">${v}</div>
+    </div>`;
+  }).join('');
+}
+
+function updateNextAlarm(){
+  const now=new Date();
+  const nowMin=now.getHours()*60+now.getMinutes();
+  const slots=getAllSlots().filter(s=>s.status!=='taken'&&s.status!=='missed');
+  let next=null;
+  for(const s of slots){
+    const [h,m]=s.time.split(':').map(Number);
+    const diff=(h*60+m)-nowMin;
+    if(diff>0&&(!next||diff<next.diff)) next={...s,diff};
+  }
+  if(!next){
+    document.getElementById('nbTime').textContent='—';
+    document.getElementById('nbMed').textContent='All done for today!';
+    document.getElementById('nbCountdown').textContent='—';
+    return;
+  }
+  const hrs=Math.floor(next.diff/60),mins=next.diff%60;
+  document.getElementById('nbTime').textContent=next.time;
+  document.getElementById('nbMed').textContent=`${next.med.name} — ${next.med.dose}`;
+  document.getElementById('nbCountdown').textContent=hrs>0?`${hrs}h ${mins}m`:`${mins} min`;
+}
+
+// ═══════════════════════════════════════════════════
+// MEDICINES
+// ═══════════════════════════════════════════════════
+function addTime(){
+  const v=document.getElementById('mTimeIn').value;
+  if(!v||tempTimes.includes(v)) return;
+  tempTimes.push(v); tempTimes.sort();
+  renderTempTimes();
+}
+function removeTime(t){ tempTimes=tempTimes.filter(x=>x!==t); renderTempTimes(); }
+function renderTempTimes(){
+  document.getElementById('timesWrap').innerHTML=tempTimes.map(t=>
+    `<div class="time-chip-rm" onclick="removeTime('${t}')">${t} <span>×</span></div>`
+  ).join('');
+}
+
+async function saveMed(){
+  const name=document.getElementById('mName').value.trim();
+  if(!name){toast('error','Error','Enter medicine name.');return;}
+  if(!tempTimes.length){toast('error','Error','Add at least one time.');return;}
+  const med={
+    id:Date.now().toString(),
+    name,
+    generic:document.getElementById('mGeneric').value.trim(),
+    dose:document.getElementById('mDose').value.trim()||'1 unit',
+    category:document.getElementById('mCat').value,
+    stock:parseInt(document.getElementById('mStock').value)||0,
+    instructions:document.getElementById('mInstr').value.trim(),
+    times:[...tempTimes],
+    color:document.getElementById('mColor').value,
+    buzzer:document.getElementById('mBuzzer').value==='1',
+  };
+  await saveMedFirebase(med);
+  closeModal('addMedModal');
+  toast('success','💊 Added',`${med.name} — ${med.times.length} reminder(s)`);
+  addLog(`[MED] Added: ${med.name} @ ${med.times.join(', ')}`);
+}
+
+async function deleteMed(id){
+  if(!confirm('Remove this medicine?'))return;
+  await deleteMedFirebase(id);
+  toast('info','Removed','Medicine deleted.');
+}
+
+async function editStock(id){
+  const med=medicines.find(m=>m.id===id);
+  if(!med)return;
+  const v=prompt(`Update stock for ${med.name} (current: ${med.stock}):`,med.stock);
+  if(v===null)return;
+  const n=parseInt(v);
+  if(isNaN(n)||n<0){toast('error','Invalid','Enter a valid number.');return;}
+  med.stock=n;
+  await saveMedFirebase(med);
+  toast('success','Stock Updated',`${med.name}: ${n} pills`);
+}
+
+function renderMedGrid(){
+  const g=document.getElementById('medGrid');
+  document.getElementById('medCountLbl').textContent=`${medicines.length} medicine${medicines.length!==1?'s':''}`;
+  if(!medicines.length){
+    g.innerHTML='<div class="empty" style="grid-column:1/-1"><div class="empty-ico">💊</div><div class="empty-txt">No medicines added yet</div></div>';
+    return;
+  }
+  g.innerHTML=medicines.map(m=>{
+    const pct=Math.min(100,Math.round(m.stock/60*100));
+    const sc=pct>40?'var(--accent2)':pct>15?'var(--accent4)':'var(--accent3)';
+    return `<div class="med-card" style="--mc:${m.color}">
+      <div class="med-card-top">
+        <div>
+          <div class="med-card-name">${m.name}</div>
+          ${m.generic?`<div class="med-card-generic">${m.generic}</div>`:''}
+        </div>
+        <span class="tag tag-blue">${m.category}</span>
+      </div>
+      <div class="med-card-dose">💊 ${m.dose}</div>
+      ${m.instructions?`<div style="font-size:11px;color:var(--text3);margin-top:4px;">📝 ${m.instructions}</div>`:''}
+      <div class="med-card-times">${m.times.map(t=>`<div class="time-chip">⏰ ${t}</div>`).join('')}</div>
+      <div class="med-stock-bar">
+        <div class="stock-lbl"><span>Stock</span><span style="color:${sc};font-family:'DM Mono',monospace;">${m.stock} pills</span></div>
+        <div class="prog"><div class="prog-fill" style="width:${pct}%;background:${sc};"></div></div>
+      </div>
+      <div class="med-card-actions">
+        <button class="btn btn-ghost" style="padding:6px 10px;font-size:11px;" onclick="editStock('${m.id}')">📦 Stock</button>
+        <button class="btn btn-danger" style="padding:6px 10px;font-size:11px;" onclick="deleteMed('${m.id}')">🗑</button>
+        ${m.buzzer?'<span class="tag tag-blue" style="margin-left:auto;">🔊 Buzzer</span>':''}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function updateBadge(){
+  document.getElementById('medBadge').textContent=medicines.length;
+}
+
+async function toggleTaken(sid,name,time,medId){
+  const cur=todayStatus[sid];
+  if(cur==='taken'){
+    await setTodayStatus(sid,'upcoming');
+    toast('info','Unmarked',`${name} unmarked.`);
+  } else {
+    await setTodayStatus(sid,'taken');
+    const med=medicines.find(m=>m.id===medId);
+    if(med) await addHistoryFirebase({medName:med.name,dose:med.dose,time,status:'taken',timestamp:Date.now()});
+    toast('success','✅ Taken',`${name} marked taken.`);
+  }
+  renderFullSchedule();
+}
+
+// ═══════════════════════════════════════════════════
+// HISTORY
+// ═══════════════════════════════════════════════════
+function renderHistory(){
+  const c=document.getElementById('histList');
+  if(!history_log.length){
+    c.innerHTML='<div class="empty"><div class="empty-ico">📋</div><div class="empty-txt">No history yet</div></div>';
+    return;
+  }
+  c.innerHTML=history_log.slice(0,60).map(h=>{
+    const ico=h.status==='taken'?'✅':'❌';
+    const ts=new Date(h.timestamp).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
+    return `<div class="hist-item"><div class="hist-ico">${ico}</div>
+      <div class="hist-info"><div class="hist-med">${h.medName}</div><div class="hist-detail">${h.dose} — ${h.time}</div></div>
+      <div class="hist-ts">${ts}</div></div>`;
+  }).join('');
+}
+
+async function clearHistory(){
+  if(!confirm('Clear all history?'))return;
+  if(!demoModeOn){
+    const {db,ref,remove}=window._firebase;
+    await remove(ref(db,dbPath('history')));
+  }
+  history_log=[];
+  renderHistory();
+}
+
+// ═══════════════════════════════════════════════════
+// CARETAKER
+// ═══════════════════════════════════════════════════
+function copyUID(){
+  navigator.clipboard.writeText(uid());
+  toast('success','Copied!','Patient ID copied to clipboard.');
+}
+
+async function loadPatientView(){
+  const watchId=document.getElementById('watchUID').value.trim();
+  if(!watchId){toast('error','Error','Enter a patient ID.');return;}
+  if(demoModeOn){toast('error','Demo Mode','Connect Firebase to use this feature.');return;}
+  const result=document.getElementById('patientViewResult');
+  result.innerHTML='<div style="color:var(--text2);font-size:13px;">Loading...</div>';
+  try {
+    const {db,ref,get}=window._firebase;
+    const snap=await get(ref(db,`users/${watchId}/medicines`));
+    if(!snap.exists()){result.innerHTML='<div style="color:var(--accent3);font-size:13px;">Patient not found or no medicines.</div>';return;}
+    const meds=[];
+    snap.forEach(c=>meds.push({id:c.key,...c.val()}));
+    result.innerHTML=`
+      <div style="background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:14px;">
+        <div style="font-size:12px;color:var(--accent2);margin-bottom:10px;font-weight:600;">Patient — ${meds.length} medicines</div>
+        ${meds.map(m=>`<div style="padding:8px 0;border-bottom:1px solid var(--border);font-size:13px;">
+          <strong>${m.name}</strong> — ${m.dose}<br>
+          <span style="font-size:11px;color:var(--text3);">${m.times.join(', ')}</span>
+        </div>`).join('')}
+      </div>`;
+  } catch(e){result.innerHTML=`<div style="color:var(--accent3);font-size:13px;">Error: ${e.message}</div>`;}
+}
+
+// ═══════════════════════════════════════════════════
+// DEVICES + FIREBASE COMMANDS
+// ═══════════════════════════════════════════════════
+async function testBuzzer(){
+  toast('info','🔊 Testing','Sending buzzer command via Firebase...');
+  await sendFirebaseCommand('buzzer','1');
+  setTimeout(()=>sendFirebaseCommand('buzzer','0'),3000);
+  toast('success','Sent!','ESP32 should beep now.');
+}
+
+async function pushDisplay(){
+  if(!medicines.length){toast('error','No Data','Add medicines first.');return;}
+  const slots=getAllSlots().filter(s=>s.status!=='taken');
+  const next=slots[0];
+  if(next) await sendFirebaseCommand('display',JSON.stringify({l1:'MediSync',l2:next.med.name.slice(0,16),l3:next.med.dose,l4:next.time}));
+  toast('success','✅ Pushed','Schedule sent to OLED via Firebase.');
+}
+
+async function pingFirebase(){
+  if(demoModeOn){toast('info','Demo Mode','Firebase not connected.');return;}
+  try {
+    const {db,ref,set,get}=window._firebase;
+    const pingRef=ref(db,dbPath('ping'));
+    await set(pingRef,Date.now());
+    const snap=await get(pingRef);
+    if(snap.exists()){
+      toast('success','✅ Firebase OK',`Latency ~${Date.now()-snap.val()}ms`);
+      document.getElementById('sbFirebase').className='dot on';
+      document.getElementById('sbFirebaseTxt').textContent='Connected';
+      addLog(`[FB] Ping OK — ${Date.now()-snap.val()}ms`);
+    }
+  } catch(e){
+    toast('error','Firebase Error',e.message);
+    document.getElementById('sbFirebase').className='dot off';
+    addLog(`[FB] Ping failed: ${e.message}`);
+  }
+}
+
+function saveEspConfig(){
+  const id=document.getElementById('espDeviceId').value.trim();
+  if(id) toast('success','Saved',`Device "${id}" configured.`);
+  closeModal('espModal');
+}
+
+// ═══════════════════════════════════════════════════
+// SETTINGS TOGGLES
+// ═══════════════════════════════════════════════════
+function tog(key,el){
+  settings[key]=!settings[key];
+  el.classList.toggle('on',settings[key]);
+}
+
+// ═══════════════════════════════════════════════════
+// MODAL
+// ═══════════════════════════════════════════════════
+function openModal(id){
+  document.getElementById(id).classList.add('show');
+  if(id==='addMedModal'){tempTimes=[];document.getElementById('timesWrap').innerHTML='';}
+}
+function closeModal(id){document.getElementById(id).classList.remove('show');}
+document.querySelectorAll('.modal-bg').forEach(m=>{
+  m.addEventListener('click',e=>{if(e.target===m)m.classList.remove('show');});
+});
+
+// ═══════════════════════════════════════════════════
+// TOAST
+// ═══════════════════════════════════════════════════
+function toast(type,title,msg){
+  const icons={success:'✅',error:'❌',info:'ℹ️',alarm:'🔔'};
+  const w=document.getElementById('toastWrap');
+  const t=document.createElement('div');
+  t.className=`toast ${type}`;
+  t.innerHTML=`<div class="toast-ico">${icons[type]||'ℹ️'}</div>
+    <div class="toast-body"><div class="toast-title">${title}</div><div class="toast-msg">${msg}</div></div>
+    <div class="toast-close" onclick="this.parentElement.remove()">×</div>`;
+  w.appendChild(t);
+  setTimeout(()=>{t.classList.add('removing');setTimeout(()=>t.remove(),300);},4000);
+}
+
+// ═══════════════════════════════════════════════════
+// AUDIO
+// ═══════════════════════════════════════════════════
+function playAlarmAudio(){
+  try {
+    const ctx=new(window.AudioContext||window.webkitAudioContext)();
+    [0,300,600].forEach(delay=>{
+      const o=ctx.createOscillator();
+      const g=ctx.createGain();
+      o.connect(g);g.connect(ctx.destination);
+      o.type='square';o.frequency.value=880;
+      g.gain.setValueAtTime(0.25,ctx.currentTime+delay/1000);
+      g.gain.exponentialRampToValueAtTime(0.001,ctx.currentTime+delay/1000+0.18);
+      o.start(ctx.currentTime+delay/1000);
+      o.stop(ctx.currentTime+delay/1000+0.2);
+    });
+  } catch(e){}
+}
+
+// ═══════════════════════════════════════════════════
+// LOGS
+// ═══════════════════════════════════════════════════
+function addLog(msg){
+  const c=document.getElementById('deviceLogs');
+  const t=new Date().toLocaleTimeString('en-GB');
+  const colorMap={'[ALARM]':'var(--accent4)','[TAKEN]':'var(--accent2)','[MISSED]':'var(--accent3)',
+    '[FB]':'var(--accent)','[MED]':'var(--text)','[AUTH]':'var(--accent5)',
+    '[DEMO]':'var(--accent4)','[SYSTEM]':'var(--accent2)'};
+  const key=Object.keys(colorMap).find(k=>msg.startsWith(k))||'';
+  c.innerHTML=`<div style="color:${colorMap[key]||'var(--text2)'}">[${t}] ${msg}</div>`+c.innerHTML;
+  if(c.querySelectorAll('div').length>100) c.querySelector('div:last-child')?.remove();
+}
+function clearLogs(){document.getElementById('deviceLogs').innerHTML='<div style="color:var(--text3)">[INFO] Logs cleared.</div>';}
+
+// ═══════════════════════════════════════════════════
+// EXPORT + CLEAR
+// ═══════════════════════════════════════════════════
+function exportData(){
+  const data={medicines,history:history_log,settings,exportDate:new Date().toISOString()};
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+  a.download=`medisync_${todayKey()}.json`;
+  a.click();
+  toast('success','Exported','Data downloaded.');
+}
+
+async function clearAll(){
+  if(!confirm('Clear ALL data?'))return;
+  medicines=[];history_log=[];todayStatus={};
+  if(!demoModeOn){
+    const {db,ref,remove}=window._firebase;
+    await remove(ref(db,dbPath('')));
+  }
+  renderAll();
+  renderHistory();
+  toast('info','Cleared','All data removed.');
+}
+</script>
+</body>
+</html>
